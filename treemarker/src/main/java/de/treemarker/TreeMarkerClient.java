@@ -22,10 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class TreeMarkerClient implements ClientModInitializer {
-    private static final int RED = 0xFFFF0000, YELLOW = 0xFFFFFF00, WHITE = 0xFFFFFFFF;
+    private static final int YELLOW = 0xFFFFFF00, WHITE = 0xFFFFFFFF;
     private static BlockPos pos1, pos2;
     private static boolean nextIsFirst = true;
-    private static boolean enabled = true;
     private static List<AABB> trees = new ArrayList<>();
     private static int tick;
 
@@ -41,11 +40,10 @@ public class TreeMarkerClient implements ClientModInitializer {
             while (setKey.consumeClick()) setCorner(mc, null);
             while (clearKey.consumeClick()) clear(mc);
             while (toggleKey.consumeClick()) {
-                enabled = !enabled;
-                msg(mc, enabled ? "Baum-Markierung AN" : "Baum-Markierung AUS");
+                toggle(mc);
             }
             // Bereich regelmäßig neu scannen (Bäume wachsen / werden gefällt)
-            if (enabled && pos1 != null && pos2 != null && ++tick % 20 == 0) rescan(mc, false);
+            if (TreeMarkerConfig.get().markingEnabled && pos1 != null && pos2 != null && ++tick % 100 == 0) rescan(mc, false);
         });
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
@@ -53,16 +51,18 @@ public class TreeMarkerClient implements ClientModInitializer {
                 .then(ClientCommands.literal("pos1").executes(c -> { setCorner(c.getSource().getClient(), true); return Command.SINGLE_SUCCESS; }))
                 .then(ClientCommands.literal("pos2").executes(c -> { setCorner(c.getSource().getClient(), false); return Command.SINGLE_SUCCESS; }))
                 .then(ClientCommands.literal("clear").executes(c -> { clear(c.getSource().getClient()); return Command.SINGLE_SUCCESS; }))
-                .then(ClientCommands.literal("toggle").executes(c -> { enabled = !enabled; msg(c.getSource().getClient(), enabled ? "AN" : "AUS"); return Command.SINGLE_SUCCESS; }))));
+                .then(ClientCommands.literal("toggle").executes(c -> { toggle(c.getSource().getClient()); return Command.SINGLE_SUCCESS; }))));
 
         // Wird jeden Frame aufgerufen; Gizmos werden dabei direkt mitgezeichnet.
         LevelRenderEvents.BEFORE_GIZMOS.register(ctx -> {
-            if (!enabled) return;
+            TreeMarkerConfig cfg = TreeMarkerConfig.get();
+            if (!cfg.markingEnabled) return;
             for (AABB b : trees)
-                Gizmos.cuboid(b, GizmoStyle.stroke(RED, 3f)).setAlwaysOnTop();
-            if (pos1 != null && pos2 != null)
-                Gizmos.cuboid(selectionBox(), GizmoStyle.stroke(YELLOW, 2f)).setAlwaysOnTop();
-            else if (pos1 != null)
+                Gizmos.cuboid(b, GizmoStyle.stroke(cfg.color(), cfg.lineWidth)).setAlwaysOnTop();
+            if (pos1 != null && pos2 != null) {
+                if (cfg.showSelectionBox)
+                    Gizmos.cuboid(selectionBox(), GizmoStyle.stroke(YELLOW, 2f)).setAlwaysOnTop();
+            } else if (pos1 != null)
                 Gizmos.cuboid(new AABB(pos1), GizmoStyle.stroke(WHITE, 2f)).setAlwaysOnTop();
         });
     }
@@ -92,15 +92,21 @@ public class TreeMarkerClient implements ClientModInitializer {
         msg(mc, "Auswahl gelöscht.");
     }
 
+    private static void toggle(Minecraft mc) {
+        TreeMarkerConfig cfg = TreeMarkerConfig.get();
+        cfg.markingEnabled = !cfg.markingEnabled;
+        cfg.save();
+        msg(mc, cfg.markingEnabled ? "Baum-Markierung AN" : "Baum-Markierung AUS");
+    }
+
     private static void rescan(Minecraft mc, boolean announce) {
-        AABB s = selectionBox();
-        double vol = (s.maxX - s.minX) * (s.maxY - s.minY) * (s.maxZ - s.minZ);
-        if (vol > TreeScanner.MAX_VOLUME) {
+        long columns = (long) (Math.abs(pos1.getX() - pos2.getX()) + 1) * (Math.abs(pos1.getZ() - pos2.getZ()) + 1);
+        if (columns > TreeScanner.MAX_COLUMNS) {
             trees = new ArrayList<>();
-            if (announce) msg(mc, "Bereich zu groß (max. " + TreeScanner.MAX_VOLUME + " Blöcke).");
+            if (announce) msg(mc, "Bereich zu groß (max. " + TreeScanner.MAX_COLUMNS + " Blöcke Grundfläche, z.B. 200x200).");
             return;
         }
-        trees = TreeScanner.scan(mc.level, pos1, pos2);
+        trees = TreeScanner.scan(mc.level, pos1, pos2, TreeMarkerConfig.get().fullHeight);
         if (announce) msg(mc, trees.size() + " Baum/Bäume markiert.");
     }
 

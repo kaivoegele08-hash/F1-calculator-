@@ -5,33 +5,46 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 
 import java.util.*;
 
 /** Findet Bäume (zusammenhängende Stämme mit anliegenden Blättern) in einem Bereich. */
 public final class TreeScanner {
-    public static final int MAX_VOLUME = 400_000;
     private static final int MAX_LOGS_PER_TREE = 600;
 
     private TreeScanner() {}
 
-    public static List<AABB> scan(Level world, BlockPos a, BlockPos b) {
+    public static final int MAX_COLUMNS = 40_000;
+    private static final int SCAN_DEPTH = 64; // so tief unter der Oberfläche wird nach Stämmen gesucht
+
+    public static List<AABB> scan(Level world, BlockPos a, BlockPos b, boolean fullHeight) {
         int minX = Math.min(a.getX(), b.getX()), maxX = Math.max(a.getX(), b.getX());
-        int minY = Math.min(a.getY(), b.getY()), maxY = Math.max(a.getY(), b.getY());
         int minZ = Math.min(a.getZ(), b.getZ()), maxZ = Math.max(a.getZ(), b.getZ());
+        int selMinY = Math.min(a.getY(), b.getY()), selMaxY = Math.max(a.getY(), b.getY());
         List<AABB> result = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 
         for (int x = minX; x <= maxX; x++)
-            for (int y = minY; y <= maxY; y++)
-                for (int z = minZ; z <= maxZ; z++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                int yMin, yMax;
+                if (fullHeight) {
+                    int top = world.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                    yMax = top;
+                    yMin = Math.max(world.getMinY(), top - SCAN_DEPTH);
+                } else {
+                    yMin = selMinY;
+                    yMax = selMaxY;
+                }
+                for (int y = yMin; y <= yMax; y++) {
                     p.set(x, y, z);
                     if (!isLog(world.getBlockState(p)) || visited.contains(p)) continue;
                     AABB tree = floodTree(world, p.immutable(), visited);
                     if (tree != null) result.add(tree);
                 }
+            }
         return result;
     }
 

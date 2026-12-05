@@ -22,3 +22,10 @@ gradle wrapper --gradle-version 9.8.2
 ./gradlew build
 ```
 Fertige Jar: `dist/treemarker-1.0.0-mc26.3.jar` (Java 25 nötig).
+
+## Einstellungen
+Mit [Mod Menu](https://modrinth.com/mod/modmenu) installiert: Mods → Tree Marker → Konfiguration.
+Dort: Markierung an/aus, gelbe Auswahl-Linie (Standard: aus), Bereich über volle Höhe (Standard: an),
+Farbe und Linienstärke. Gespeichert in `config/treemarker.json`.
+Ohne Mod Menu läuft die Mod normal, nur ohne Einstellungsmenü.
+Max. Bereich: 40 000 Blöcke Grundfläche (z. B. 200×200).

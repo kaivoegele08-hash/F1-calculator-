@@ -5,6 +5,6 @@
   "name": "Tree Marker",
   "description": "Markiere einen Bereich und alle Bäume darin werden rot umrandet.",
   "environment": "client",
-  "entrypoints": { "client": ["de.treemarker.TreeMarkerClient"] },
+  "entrypoints": { "client": ["de.treemarker.TreeMarkerClient"], "modmenu": ["de.treemarker.ModMenuIntegration"] },
   "depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
 }
