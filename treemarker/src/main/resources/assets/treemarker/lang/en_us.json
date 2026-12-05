@@ -2,5 +2,5 @@
   "key.treemarker.set": "Set selection corner",
   "key.treemarker.clear": "Clear selection",
   "key.treemarker.toggle": "Toggle tree marking",
-  "category.treemarker": "Tree Marker"
+  "key.category.treemarker.main": "Tree Marker"
 }

@@ -1,11 +1,11 @@
 package de.treemarker;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 import java.util.*;
 
@@ -16,26 +16,26 @@ public final class TreeScanner {
 
     private TreeScanner() {}
 
-    public static List<Box> scan(World world, BlockPos a, BlockPos b) {
+    public static List<AABB> scan(Level world, BlockPos a, BlockPos b) {
         int minX = Math.min(a.getX(), b.getX()), maxX = Math.max(a.getX(), b.getX());
         int minY = Math.min(a.getY(), b.getY()), maxY = Math.max(a.getY(), b.getY());
         int minZ = Math.min(a.getZ(), b.getZ()), maxZ = Math.max(a.getZ(), b.getZ());
-        List<Box> result = new ArrayList<>();
+        List<AABB> result = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
-        BlockPos.Mutable p = new BlockPos.Mutable();
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 
         for (int x = minX; x <= maxX; x++)
             for (int y = minY; y <= maxY; y++)
                 for (int z = minZ; z <= maxZ; z++) {
                     p.set(x, y, z);
                     if (!isLog(world.getBlockState(p)) || visited.contains(p)) continue;
-                    Box tree = floodTree(world, p.toImmutable(), visited);
+                    AABB tree = floodTree(world, p.immutable(), visited);
                     if (tree != null) result.add(tree);
                 }
         return result;
     }
 
-    private static Box floodTree(World world, BlockPos start, Set<BlockPos> visited) {
+    private static AABB floodTree(Level world, BlockPos start, Set<BlockPos> visited) {
         Deque<BlockPos> queue = new ArrayDeque<>();
         queue.add(start);
         visited.add(start);
@@ -47,7 +47,7 @@ public final class TreeScanner {
             BlockPos cur = queue.poll();
             logs++;
             for (Direction d : Direction.values()) {
-                BlockPos n = cur.offset(d);
+                BlockPos n = cur.relative(d);
                 if (isLeaves(world.getBlockState(n))) {
                     leaves++;
                     x1 = Math.min(x1, n.getX()); y1 = Math.min(y1, n.getY()); z1 = Math.min(z1, n.getZ());
@@ -61,7 +61,7 @@ public final class TreeScanner {
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dz = -1; dz <= 1; dz++) {
                         if (dx == 0 && dy == 0 && dz == 0) continue;
-                        BlockPos n = cur.add(dx, dy, dz);
+                        BlockPos n = cur.offset(dx, dy, dz);
                         if (!visited.contains(n) && isLog(world.getBlockState(n))) {
                             visited.add(n);
                             queue.add(n);
@@ -69,13 +69,13 @@ public final class TreeScanner {
                     }
         }
         if (leaves == 0) return null; // Holzstapel / Gebäude, kein Baum
-        return new Box(x1, y1, z1, x2, y2, z2);
+        return new AABB(x1, y1, z1, x2, y2, z2);
     }
 
-    private static boolean isLog(BlockState s) { return s.isIn(BlockTags.LOGS); }
+    private static boolean isLog(BlockState s) { return s.is(BlockTags.LOGS); }
 
     private static boolean isLeaves(BlockState s) {
         // persistent=true wären vom Spieler gebaut; natürliche Blätter zählen immer
-        return s.isIn(BlockTags.LEAVES);
+        return s.is(BlockTags.LEAVES);
     }
 }

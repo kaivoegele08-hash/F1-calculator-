@@ -1,4 +1,4 @@
-# Tree Marker (Fabric, Minecraft 1.21.4, nur Client)
+# Tree Marker (Fabric, Minecraft 26.3, nur Client)
 
 Markiere einen Quader – alle Bäume darin werden **rot umrandet** (Gelb = dein Bereich).
 
@@ -16,9 +16,9 @@ Ein "Baum" = zusammenhängende Holzstämme mit mindestens einem anliegenden Blat
 (Holzstapel ohne Blätter werden ignoriert). Max. Bereich: 400 000 Blöcke.
 
 ## Bauen
-Benötigt JDK 21 und Gradle (oder einen Gradle-Wrapper):
+Benötigt JDK 25 und Gradle (oder einen Gradle-Wrapper):
 ```
-gradle wrapper --gradle-version 8.12
+gradle wrapper --gradle-version 9.8.2
 ./gradlew build
 ```
-Die Jar liegt dann in `build/libs/` → in den `mods`-Ordner mit Fabric Loader + Fabric API (1.21.4).
+Fertige Jar: `dist/treemarker-1.0.0-mc26.3.jar` (Java 25 nötig).
