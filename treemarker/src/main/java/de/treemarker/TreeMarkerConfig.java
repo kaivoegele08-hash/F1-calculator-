@@ -14,6 +14,7 @@ public class TreeMarkerConfig {
 
     public boolean markingEnabled = true;
     public boolean showSelectionBox = false; // gelbe Auswahl-Linie
+    public boolean includeLeaves = false;   // Blätter mitmarkieren
     public boolean fullHeight = true;        // Bereich gilt über die gesamte Höhe
     public int colorIndex = 0;
     public int lineWidth = 3;                // 1..8

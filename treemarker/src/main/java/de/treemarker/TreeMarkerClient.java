@@ -27,6 +27,9 @@ public class TreeMarkerClient implements ClientModInitializer {
     private static boolean nextIsFirst = true;
     private static List<AABB> trees = new ArrayList<>();
     private static int tick;
+    private static boolean rescanRequested;
+
+    public static void requestRescan() { rescanRequested = true; }
 
     @Override
     public void onInitializeClient() {
@@ -43,7 +46,10 @@ public class TreeMarkerClient implements ClientModInitializer {
                 toggle(mc);
             }
             // Bereich regelmäßig neu scannen (Bäume wachsen / werden gefällt)
-            if (TreeMarkerConfig.get().markingEnabled && pos1 != null && pos2 != null && ++tick % 100 == 0) rescan(mc, false);
+            if (TreeMarkerConfig.get().markingEnabled && pos1 != null && pos2 != null && (rescanRequested || ++tick % 100 == 0)) {
+                rescanRequested = false;
+                rescan(mc, false);
+            }
         });
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
@@ -106,7 +112,7 @@ public class TreeMarkerClient implements ClientModInitializer {
             if (announce) msg(mc, "Bereich zu groß (max. " + TreeScanner.MAX_COLUMNS + " Blöcke Grundfläche, z.B. 200x200).");
             return;
         }
-        trees = TreeScanner.scan(mc.level, pos1, pos2, TreeMarkerConfig.get().fullHeight);
+        trees = TreeScanner.scan(mc.level, pos1, pos2, TreeMarkerConfig.get().fullHeight, TreeMarkerConfig.get().includeLeaves);
         if (announce) msg(mc, trees.size() + " Baum/Bäume markiert.");
     }
 

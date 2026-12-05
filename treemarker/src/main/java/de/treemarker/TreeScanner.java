@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -13,13 +14,14 @@ import java.util.*;
 /** Findet Bäume (zusammenhängende Stämme mit anliegenden Blättern) in einem Bereich. */
 public final class TreeScanner {
     private static final int MAX_LOGS_PER_TREE = 600;
+    private static final int MAX_LEAVES_PER_TREE = 3000;
 
     private TreeScanner() {}
 
     public static final int MAX_COLUMNS = 40_000;
     private static final int SCAN_DEPTH = 64; // so tief unter der Oberfläche wird nach Stämmen gesucht
 
-    public static List<AABB> scan(Level world, BlockPos a, BlockPos b, boolean fullHeight) {
+    public static List<AABB> scan(Level world, BlockPos a, BlockPos b, boolean fullHeight, boolean includeLeaves) {
         int minX = Math.min(a.getX(), b.getX()), maxX = Math.max(a.getX(), b.getX());
         int minZ = Math.min(a.getZ(), b.getZ()), maxZ = Math.max(a.getZ(), b.getZ());
         int selMinY = Math.min(a.getY(), b.getY()), selMaxY = Math.max(a.getY(), b.getY());
@@ -41,34 +43,26 @@ public final class TreeScanner {
                 for (int y = yMin; y <= yMax; y++) {
                     p.set(x, y, z);
                     if (!isLog(world.getBlockState(p)) || visited.contains(p)) continue;
-                    AABB tree = floodTree(world, p.immutable(), visited);
-                    if (tree != null) result.add(tree);
+                    List<AABB> tree = floodTree(world, p.immutable(), visited, includeLeaves);
+                    if (tree != null) result.addAll(tree);
                 }
             }
         return result;
     }
 
-    private static AABB floodTree(Level world, BlockPos start, Set<BlockPos> visited) {
+    private static List<AABB> floodTree(Level world, BlockPos start, Set<BlockPos> visited, boolean includeLeaves) {
         Deque<BlockPos> queue = new ArrayDeque<>();
+        List<BlockPos> logs = new ArrayList<>();
         queue.add(start);
         visited.add(start);
-        int logs = 0, leaves = 0;
-        double x1 = Double.MAX_VALUE, y1 = Double.MAX_VALUE, z1 = Double.MAX_VALUE;
-        double x2 = -Double.MAX_VALUE, y2 = -Double.MAX_VALUE, z2 = -Double.MAX_VALUE;
+        boolean hasLeaves = false;
 
-        while (!queue.isEmpty() && logs < MAX_LOGS_PER_TREE) {
+        while (!queue.isEmpty() && logs.size() < MAX_LOGS_PER_TREE) {
             BlockPos cur = queue.poll();
-            logs++;
-            for (Direction d : Direction.values()) {
-                BlockPos n = cur.relative(d);
-                if (isLeaves(world.getBlockState(n))) {
-                    leaves++;
-                    x1 = Math.min(x1, n.getX()); y1 = Math.min(y1, n.getY()); z1 = Math.min(z1, n.getZ());
-                    x2 = Math.max(x2, n.getX() + 1); y2 = Math.max(y2, n.getY() + 1); z2 = Math.max(z2, n.getZ() + 1);
-                }
-            }
-            x1 = Math.min(x1, cur.getX()); y1 = Math.min(y1, cur.getY()); z1 = Math.min(z1, cur.getZ());
-            x2 = Math.max(x2, cur.getX() + 1); y2 = Math.max(y2, cur.getY() + 1); z2 = Math.max(z2, cur.getZ() + 1);
+            logs.add(cur);
+            if (!hasLeaves)
+                for (Direction d : Direction.values())
+                    if (isLeaves(world.getBlockState(cur.relative(d)))) { hasLeaves = true; break; }
             // Stamm/Äste: auch diagonal verbunden
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
@@ -81,8 +75,54 @@ public final class TreeScanner {
                         }
                     }
         }
-        if (leaves == 0) return null; // Holzstapel / Gebäude, kein Baum
-        return new AABB(x1, y1, z1, x2, y2, z2);
+        if (!hasLeaves) return null; // Holzstapel / Gebäude, kein Baum
+
+        List<AABB> boxes = columns(logs);
+        if (includeLeaves) boxes.addAll(columns(collectLeaves(world, logs)));
+        return boxes;
+    }
+
+    /** Blätter, die zu diesen Stämmen gehören: Abstand 1,2,3... (wie im Spiel, Blockstate "distance"). */
+    private static List<BlockPos> collectLeaves(Level world, List<BlockPos> logs) {
+        List<BlockPos> leaves = new ArrayList<>();
+        Map<BlockPos, Integer> dist = new HashMap<>();
+        Deque<BlockPos> queue = new ArrayDeque<>(logs);
+        for (BlockPos l : logs) dist.put(l, 0);
+        while (!queue.isEmpty() && leaves.size() < MAX_LEAVES_PER_TREE) {
+            BlockPos cur = queue.poll();
+            int d = dist.get(cur);
+            if (d >= 7) continue;
+            for (Direction dir : Direction.values()) {
+                BlockPos n = cur.relative(dir);
+                if (dist.containsKey(n)) continue;
+                BlockState st = world.getBlockState(n);
+                if (!isLeaves(st)) continue;
+                if (st.hasProperty(LeavesBlock.DISTANCE) && st.getValue(LeavesBlock.DISTANCE) != d + 1) continue;
+                dist.put(n, d + 1);
+                leaves.add(n);
+                queue.add(n);
+            }
+        }
+        return leaves;
+    }
+
+    /** Fasst senkrecht übereinanderliegende Blöcke zu je einer Box zusammen. */
+    private static List<AABB> columns(Collection<BlockPos> blocks) {
+        Map<Long, TreeSet<Integer>> cols = new HashMap<>();
+        for (BlockPos p : blocks)
+            cols.computeIfAbsent(((long) p.getX() << 32) ^ (p.getZ() & 0xffffffffL), k -> new TreeSet<>()).add(p.getY());
+        List<AABB> out = new ArrayList<>();
+        for (Map.Entry<Long, TreeSet<Integer>> e : cols.entrySet()) {
+            int x = (int) (e.getKey() >> 32), z = (int) (long) e.getKey();
+            Integer runStart = null, prev = null;
+            for (int y : e.getValue()) {
+                if (runStart == null) { runStart = y; }
+                else if (y != prev + 1) { out.add(new AABB(x, runStart, z, x + 1, prev + 1, z + 1)); runStart = y; }
+                prev = y;
+            }
+            if (runStart != null) out.add(new AABB(x, runStart, z, x + 1, prev + 1, z + 1));
+        }
+        return out;
     }
 
     private static boolean isLog(BlockState s) { return s.is(BlockTags.LOGS); }
